@@ -25,6 +25,32 @@ const advisoryQueryInput = document.getElementById("advisory-query");
 const advisoryMessageEl = document.getElementById("advisory-message");
 const advisoryResultsEl = document.getElementById("advisory-results");
 
+const roleDashboardEl = document.getElementById("role-dashboard");
+const dashboardTitleEl = document.getElementById("dashboard-title");
+const roleBadgeEl = document.getElementById("role-badge");
+const dashboardMessageEl = document.getElementById("dashboard-message");
+
+const passengerPanelEl = document.getElementById("passenger-panel");
+const passengerBookingsEl = document.getElementById("passenger-bookings");
+
+const conductorPanelEl = document.getElementById("conductor-panel");
+const boardingBookingIdInput = document.getElementById("boarding-booking-id");
+const markBoardedBtn = document.getElementById("mark-boarded-btn");
+const markCompletedBtn = document.getElementById("mark-completed-btn");
+const timetableForm = document.getElementById("timetable-form");
+const timetableRouteInput = document.getElementById("timetable-route-id");
+const timetableOpAInput = document.getElementById("timetable-op-a");
+const timetableOpBInput = document.getElementById("timetable-op-b");
+const timetableResultsEl = document.getElementById("timetable-results");
+
+const operatorPanelEl = document.getElementById("operator-panel");
+const operatorStatsEl = document.getElementById("operator-stats");
+const releaseHoldsBtn = document.getElementById("release-holds-btn");
+const operatorStatusFilter = document.getElementById("operator-status-filter");
+const operatorBookingsEl = document.getElementById("operator-bookings");
+
+let currentUser = null;
+
 function isPositiveWholeNumber(value) {
   return /^\d+$/.test(value) && Number(value) > 0;
 }
@@ -103,10 +129,166 @@ searchForm.addEventListener("submit", (event) => {
   loadTrips(true);
 });
 
+function createActionButton(text, className, action, bookingId) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = className;
+  btn.textContent = text;
+  btn.setAttribute("data-action", action);
+  btn.setAttribute("data-booking-id", String(bookingId));
+  return btn;
+}
+
+function renderBookingCards(container, items, role) {
+  container.replaceChildren();
+  if (!items || items.length === 0) {
+    container.appendChild(createParagraph("No bookings found for this view."));
+    return;
+  }
+
+  for (const booking of items) {
+    const card = document.createElement("article");
+    card.className = "booking-card";
+
+    const heading = document.createElement("h4");
+    heading.textContent = `Booking #${booking.id} · ${booking.status.toUpperCase()}`;
+    card.appendChild(heading);
+
+    card.appendChild(createParagraph(`Trip #${booking.trip_id} | Passenger #${booking.passenger_id}`));
+    card.appendChild(createParagraph(`${booking.seats} seat(s) | INR ${booking.amount_inr}`));
+    card.appendChild(createParagraph(`Created: ${booking.created_at}`));
+
+    const actions = document.createElement("div");
+    actions.className = "btn-row";
+
+    if (role === "passenger") {
+      if (booking.status === "held") {
+        actions.appendChild(createActionButton("Pay", "btn-success", "pay", booking.id));
+      }
+      if (booking.status === "held" || booking.status === "confirmed") {
+        actions.appendChild(createActionButton("Cancel", "btn-secondary", "cancel", booking.id));
+      }
+    } else if (role === "operator") {
+      if (booking.status === "confirmed") {
+        actions.appendChild(createActionButton("Mark Boarded", "btn-success", "boarded", booking.id));
+      } else if (booking.status === "boarded") {
+        actions.appendChild(createActionButton("Mark Completed", "btn-secondary", "completed", booking.id));
+      }
+    }
+
+    if (actions.children.length > 0) {
+      card.appendChild(actions);
+    }
+    container.appendChild(card);
+  }
+}
+
+function renderPassengerDashboard(token, preserveMessage = false) {
+  dashboardTitleEl.textContent = "Passenger Dashboard — My Bookings";
+  passengerPanelEl.classList.remove("hidden");
+
+  fetchBookings(token, "", 1, 20)
+    .then(({ status, data }) => {
+      if (status !== 200 || !Array.isArray(data.items)) {
+        dashboardMessageEl.textContent = (data && data.detail) || "Could not load your bookings";
+        return;
+      }
+      if (!preserveMessage) {
+        dashboardMessageEl.textContent = `Showing ${data.items.length} of ${data.total} booking(s)`;
+      }
+      renderBookingCards(passengerBookingsEl, data.items, "passenger");
+    })
+    .catch(() => {
+      dashboardMessageEl.textContent = "Could not reach SeatDesk";
+    });
+}
+
+function renderConductorDashboard() {
+  dashboardTitleEl.textContent = "Conductor Dashboard — Boarding Desk";
+  conductorPanelEl.classList.remove("hidden");
+  dashboardMessageEl.textContent = "Enter a booking ID to mark passengers boarded or completed.";
+}
+
+function createStatCard(label, value) {
+  const card = document.createElement("div");
+  card.className = "stat-card";
+  const heading = document.createElement("h3");
+  heading.textContent = label;
+  card.appendChild(heading);
+  card.appendChild(createParagraph(value));
+  return card;
+}
+
+function renderOperatorDashboard(token, preserveMessage = false) {
+  dashboardTitleEl.textContent = "Operator Desk — Operations Overview";
+  operatorPanelEl.classList.remove("hidden");
+  const statusFilter = operatorStatusFilter.value;
+
+  fetchOperatorSummary(token)
+    .then(({ status, data }) => {
+      operatorStatsEl.replaceChildren();
+      if (status !== 200) {
+        dashboardMessageEl.textContent = (data && data.detail) || "Could not load operator summary";
+        return;
+      }
+      operatorStatsEl.appendChild(createStatCard("Net Revenue", `INR ${data.revenue_inr}`));
+      operatorStatsEl.appendChild(
+        createStatCard("Busiest Route", `${data.busiest_route} (${data.busiest_route_seats} seats)`)
+      );
+      const statusSummary = Object.entries(data.bookings_by_status || {})
+        .map(([k, v]) => `${k}: ${v}`)
+        .join(" | ");
+      operatorStatsEl.appendChild(createStatCard("Bookings by Status", statusSummary || "None"));
+    })
+    .catch(() => {
+      dashboardMessageEl.textContent = "Could not reach SeatDesk";
+    });
+
+  fetchBookings(token, statusFilter, 1, 20)
+    .then(({ status, data }) => {
+      if (status !== 200 || !Array.isArray(data.items)) {
+        return;
+      }
+      if (!preserveMessage) {
+        dashboardMessageEl.textContent = `Loaded ${data.items.length} of ${data.total} booking(s)`;
+      }
+      renderBookingCards(operatorBookingsEl, data.items, "operator");
+    })
+    .catch(() => {
+      dashboardMessageEl.textContent = "Could not reach SeatDesk";
+    });
+}
+
+function refreshRoleDashboard(preserveMessage = false) {
+  const token = localStorage.getItem(TOKEN_KEY);
+  passengerPanelEl.classList.add("hidden");
+  conductorPanelEl.classList.add("hidden");
+  operatorPanelEl.classList.add("hidden");
+
+  if (!token || !currentUser) {
+    roleDashboardEl.classList.add("hidden");
+    return;
+  }
+
+  roleBadgeEl.textContent = currentUser.role;
+  roleDashboardEl.classList.remove("hidden");
+
+  if (currentUser.role === "passenger") {
+    renderPassengerDashboard(token, preserveMessage);
+  } else if (currentUser.role === "conductor") {
+    renderConductorDashboard();
+  } else if (currentUser.role === "operator") {
+    renderOperatorDashboard(token, preserveMessage);
+  }
+}
+
 function showLoggedOutState() {
+  currentUser = null;
   userSessionEl.classList.add("hidden");
   userInfoEl.textContent = "";
   loginForm.classList.remove("hidden");
+  roleDashboardEl.classList.add("hidden");
+  dashboardMessageEl.textContent = "";
 }
 
 function showLoggedInState(label) {
@@ -125,7 +307,9 @@ function syncAuthSession() {
   fetchMe(token)
     .then(({ status, data }) => {
       if (status === 200 && data && data.email) {
+        currentUser = data;
         showLoggedInState(`${data.full_name} (${data.role}) · ${data.email}`);
+        refreshRoleDashboard();
       } else {
         localStorage.removeItem(TOKEN_KEY);
         showLoggedOutState();
@@ -181,6 +365,7 @@ tripListEl.addEventListener("click", (event) => {
       if (status === 201) {
         messageEl.textContent = `Seat held: booking #${data.id}, INR ${data.amount_inr}`;
         loadTrips(false);
+        refreshRoleDashboard();
       } else if (typeof data.detail === "string") {
         messageEl.textContent = data.detail;
       }
@@ -248,4 +433,147 @@ advisoryForm.addEventListener("submit", (event) => {
 document.addEventListener("DOMContentLoaded", () => {
   syncAuthSession();
   loadTrips(true);
+});
+
+roleDashboardEl.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof Element)) {
+    return;
+  }
+  const action = target.getAttribute("data-action");
+  const bookingId = Number(target.getAttribute("data-booking-id"));
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!action || !bookingId || !token) {
+    return;
+  }
+
+  if (action === "pay") {
+    payBooking(bookingId, token)
+      .then(({ status, data }) => {
+        if (status === 200) {
+          dashboardMessageEl.textContent = `Booking #${data.id} confirmed (INR ${data.amount_inr})`;
+          refreshRoleDashboard(true);
+          loadTrips(false);
+        } else if (typeof data.detail === "string") {
+          dashboardMessageEl.textContent = data.detail;
+        }
+      })
+      .catch(() => {
+        dashboardMessageEl.textContent = "Could not reach SeatDesk";
+      });
+  } else if (action === "cancel") {
+    cancelBooking(bookingId, token)
+      .then(({ status, data }) => {
+        if (status === 200) {
+          dashboardMessageEl.textContent = `Booking #${data.id} cancelled (refund: INR ${data.refund_inr})`;
+          refreshRoleDashboard(true);
+          loadTrips(false);
+        } else if (typeof data.detail === "string") {
+          dashboardMessageEl.textContent = data.detail;
+        }
+      })
+      .catch(() => {
+        dashboardMessageEl.textContent = "Could not reach SeatDesk";
+      });
+  } else if (action === "boarded" || action === "completed") {
+    updateBookingStatus(bookingId, action, token)
+      .then(({ status, data }) => {
+        if (status === 200) {
+          dashboardMessageEl.textContent = `Booking #${data.id} moved to ${data.status}`;
+          refreshRoleDashboard(true);
+        } else if (typeof data.detail === "string") {
+          dashboardMessageEl.textContent = data.detail;
+        }
+      })
+      .catch(() => {
+        dashboardMessageEl.textContent = "Could not reach SeatDesk";
+      });
+  }
+});
+
+function handleConductorStatusUpdate(newStatus) {
+  const token = localStorage.getItem(TOKEN_KEY);
+  const bookingId = boardingBookingIdInput.value.trim();
+  if (!token) {
+    return;
+  }
+  if (!isPositiveWholeNumber(bookingId)) {
+    dashboardMessageEl.textContent = "Booking ID must be a positive whole number";
+    return;
+  }
+
+  updateBookingStatus(Number(bookingId), newStatus, token)
+    .then(({ status, data }) => {
+      if (status === 200) {
+        dashboardMessageEl.textContent = `Booking #${data.id} updated to ${data.status}`;
+      } else if (typeof data.detail === "string") {
+        dashboardMessageEl.textContent = data.detail;
+      }
+    })
+    .catch(() => {
+      dashboardMessageEl.textContent = "Could not reach SeatDesk";
+    });
+}
+
+markBoardedBtn.addEventListener("click", () => handleConductorStatusUpdate("boarded"));
+markCompletedBtn.addEventListener("click", () => handleConductorStatusUpdate("completed"));
+
+timetableForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const routeId = timetableRouteInput.value.trim();
+  const opA = timetableOpAInput.value.trim();
+  const opB = timetableOpBInput.value.trim();
+  timetableResultsEl.replaceChildren();
+
+  if (!isPositiveWholeNumber(routeId)) {
+    dashboardMessageEl.textContent = "Route ID must be a positive whole number";
+    return;
+  }
+
+  fetchTimetable(Number(routeId), opA, opB)
+    .then(({ status, data }) => {
+      if (status !== 200 || !Array.isArray(data)) {
+        dashboardMessageEl.textContent = (data && data.detail) || "Could not load timetable";
+        return;
+      }
+      dashboardMessageEl.textContent = `Route #${routeId}: ${data.length} upcoming departure(s)`;
+      for (const item of data) {
+        const card = document.createElement("div");
+        card.className = "assistant-card";
+        const heading = document.createElement("h4");
+        heading.textContent = `Trip #${item.trip_id} — ${item.operator}`;
+        card.appendChild(heading);
+        card.appendChild(createParagraph(`Departure: ${item.departure_at}`));
+        timetableResultsEl.appendChild(card);
+      }
+    })
+    .catch(() => {
+      dashboardMessageEl.textContent = "Could not reach SeatDesk";
+    });
+});
+
+releaseHoldsBtn.addEventListener("click", () => {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) {
+    return;
+  }
+
+  releaseStaleHolds(token)
+    .then(({ status, data }) => {
+      if (status === 200) {
+        const idsText = data.booking_ids.length ? data.booking_ids.join(", ") : "none";
+        dashboardMessageEl.textContent = `Released ${data.released} stale hold(s): ${idsText}`;
+        refreshRoleDashboard(true);
+        loadTrips(false);
+      } else if (typeof data.detail === "string") {
+        dashboardMessageEl.textContent = data.detail;
+      }
+    })
+    .catch(() => {
+      dashboardMessageEl.textContent = "Could not reach SeatDesk";
+    });
+});
+
+operatorStatusFilter.addEventListener("change", () => {
+  refreshRoleDashboard();
 });

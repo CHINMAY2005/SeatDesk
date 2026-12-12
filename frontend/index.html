@@ -28,6 +28,59 @@
   </header>
 
   <main class="container">
+    <section id="role-dashboard" class="panel role-dashboard hidden" aria-label="Role Dashboard">
+      <div class="dashboard-header">
+        <h2 id="dashboard-title">Dashboard</h2>
+        <span id="role-badge" class="role-badge"></span>
+      </div>
+      <p id="dashboard-message" class="dashboard-message" role="status"></p>
+
+      <div id="passenger-panel" class="hidden">
+        <div id="passenger-bookings" class="booking-list"></div>
+      </div>
+
+      <div id="conductor-panel" class="hidden">
+        <form id="boarding-form" class="inline-form">
+          <label class="sr-only" for="boarding-booking-id">Booking ID</label>
+          <input id="boarding-booking-id" type="text" placeholder="Booking ID (e.g. 111)" required>
+          <button type="button" id="mark-boarded-btn" class="btn-success">Mark Boarded</button>
+          <button type="button" id="mark-completed-btn" class="btn-secondary">Mark Completed</button>
+        </form>
+        <div class="timetable-box">
+          <h3>Route Timetable Lookup</h3>
+          <form id="timetable-form" class="inline-form">
+            <label class="sr-only" for="timetable-route-id">Route ID</label>
+            <input id="timetable-route-id" type="text" value="1" placeholder="Route ID (1-10)" required>
+            <label class="sr-only" for="timetable-op-a">Operator A</label>
+            <input id="timetable-op-a" type="text" value="Coastline Express" placeholder="Operator A" required>
+            <label class="sr-only" for="timetable-op-b">Operator B</label>
+            <input id="timetable-op-b" type="text" value="Highway Kings" placeholder="Operator B" required>
+            <button type="submit">Load Timetable</button>
+          </form>
+          <div id="timetable-results" class="assistant-results"></div>
+        </div>
+      </div>
+
+      <div id="operator-panel" class="hidden">
+        <div id="operator-stats" class="stats-grid"></div>
+        <div class="operator-toolbar">
+          <button id="release-holds-btn" type="button">Release Stale Holds (&gt;15m)</button>
+          <div class="filter-group">
+            <label for="operator-status-filter">Status Filter</label>
+            <select id="operator-status-filter">
+              <option value="">All Statuses</option>
+              <option value="held">Held</option>
+              <option value="confirmed">Confirmed</option>
+              <option value="boarded">Boarded</option>
+              <option value="completed">Completed</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </div>
+        </div>
+        <div id="operator-bookings" class="booking-list"></div>
+      </div>
+    </section>
+
     <section class="panel" aria-labelledby="search-heading">
       <h2 id="search-heading">Find Trips</h2>
       <form id="search-form" class="search-form">

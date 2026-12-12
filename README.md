@@ -35,9 +35,15 @@
 
 ## 4. Local Setup Instructions
 
+### Repository Structure
+- `backend/` — FastAPI app (`main.py`), SQLAlchemy models/DB (`db.py`, `models.py`), auth (`security.py`, `schemas.py`), seed (`seed_data.py`, `load_seed.py`), SQL reports (`sql/reports.sql`), algorithms & assistant (`algo.py`, `llm_client.py`, `mock_llm.py`, `advisories.py`), `requirements.txt`, and `.env.example`
+- `frontend/` — Vanilla HTML/CSS/JS client (`index.html`, `css/style.css`, `js/config.js`, `js/api.js`, `js/app.js`), `build.sh`, and `vercel.json`
+
 ### Backend Setup
 
 ```bash
+cd backend
+
 # 1. Create and activate a virtual environment
 python -m venv .venv
 # Linux / macOS:
@@ -63,7 +69,7 @@ uvicorn main:app --port 8000
 In a second terminal:
 
 ```bash
-cd web
+cd frontend
 python -m http.server 5500
 ```
 
@@ -82,7 +88,7 @@ Open `http://localhost:5500` in your browser (`CORS_ORIGIN` defaults to `http://
 | `CORS_ORIGIN` | `http://localhost:5500` | Yes | Allowed frontend origin(s), comma-separated (e.g. your deployed Vercel URL). |
 | `LLM_MODE` | `mock` | No | `mock` (offline deterministic `mock_llm.py`) or `gemini` (Google Gemini API). |
 | `GEMINI_API_KEY` | *(blank)* | Conditional | Required only when `LLM_MODE=gemini`. |
-| `API_BASE_URL` *(Vercel)* | `http://127.0.0.1:8000` | Yes (Vercel) | Used by `web/build.sh` during Vercel builds to write `web/js/config.js`. |
+| `API_BASE_URL` *(Vercel)* | `http://127.0.0.1:8000` | Yes (Vercel) | Used by `frontend/build.sh` during Vercel builds to write `frontend/js/config.js`. |
 
 ---
 
@@ -90,11 +96,11 @@ Open `http://localhost:5500` in your browser (`CORS_ORIGIN` defaults to `http://
 
 ### Database (Supabase PostgreSQL)
 1. Create a Supabase project and copy the PostgreSQL connection string (`postgresql://postgres:<password>@db.<ref>.supabase.co:5432/postgres`).
-2. Run `python load_seed.py` once with `DATABASE_URL` set to the Supabase URL (automatically updates primary-key sequences via `setval` so new bookings start cleanly after `id=110`).
+2. Inside `backend/`, run `python load_seed.py` once with `DATABASE_URL` set to the Supabase URL (automatically updates primary-key sequences via `setval` so new bookings start cleanly after `id=110`).
 
 ### Backend Deployment on Render
 1. Connect your GitHub account to Render and create a **New Web Service** from `CHINMAY2005/SeatDesk`.
-2. Set **Root Directory** to `.` (repository root).
+2. Set **Root Directory** to `backend`.
 3. Set **Build Command** to: `pip install -r requirements.txt`
 4. Set **Start Command** to: `uvicorn main:app --host 0.0.0.0 --port $PORT`
 5. Add environment variables in Render: `DATABASE_URL`, `JWT_SECRET`, `JWT_ALGORITHM=HS256`, `JWT_EXPIRE_MINUTES=60`, `CORS_ORIGIN=<your-vercel-url>`, `LLM_MODE=mock`, and optionally `GEMINI_API_KEY`.
@@ -102,8 +108,8 @@ Open `http://localhost:5500` in your browser (`CORS_ORIGIN` defaults to `http://
 
 ### Frontend Deployment on Vercel
 1. Connect your GitHub account to Vercel and import `CHINMAY2005/SeatDesk`.
-2. Set **Root Directory** to `web`.
-3. Configure **Build Command**: `sh build.sh` and **Output Directory**: `.` (also defined in `web/vercel.json`).
+2. Set **Root Directory** to `frontend`.
+3. Configure **Build Command**: `sh build.sh` and **Output Directory**: `.` (also defined in `frontend/vercel.json`).
 4. Add environment variable `API_BASE_URL=<your-render-backend-url>`.
 5. Deploy, then copy the deployed Vercel URL into `CORS_ORIGIN` on Render and redeploy the backend so CORS headers match.
 
@@ -111,7 +117,7 @@ Open `http://localhost:5500` in your browser (`CORS_ORIGIN` defaults to `http://
 
 | Service | URL | Notes |
 | :--- | :--- | :--- |
-| **Frontend (Vercel)** | `<VERCEL_FRONTEND_URL>` *(pending deployment)* | Configured via `web/vercel.json` + `web/build.sh` |
+| **Frontend (Vercel)** | `<VERCEL_FRONTEND_URL>` *(pending deployment)* | Configured via `frontend/vercel.json` + `frontend/build.sh` |
 | **Backend (Render)** | `<RENDER_BACKEND_URL>` *(pending deployment)* | FastAPI server root & health check (`/`, `/health`) |
 | **API Docs (Swagger UI)** | `<RENDER_BACKEND_URL>/docs` *(local: `http://127.0.0.1:8000/docs`)* | OpenAPI interactive documentation |
 
@@ -179,10 +185,10 @@ All seeded accounts use the password **`SeatDesk@2026`**:
 - [ ] Test `/ai/search` (`Pune to Goa under 800`) and `/advisories/search?q=refund+for+cancelling+a+ticket`.
 
 ### Local Verification Summary (Observed)
-- **Part A (`load_seed.py` & `sql/reports.sql`):** Repeatable seed prints `loaded: users=20 routes=10 trips=50 bookings=110 ledger=102`; all `R1`–`R5` SQL reports match reference outputs (`R1` 10 routes, `R2` `AC Seater 67750` & `AC Sleeper 70000`, `R3` trips `13, 17, 20, 50`, `R4` 12 stale holds, `R5` `charge 90 / 195670` & `refund 12 / 12965`); `INNER JOIN` returns `46` trips while `COUNT(*)` on `LEFT JOIN` would return `1`.
+- **Part A (`backend/load_seed.py` & `backend/sql/reports.sql`):** Repeatable seed prints `loaded: users=20 routes=10 trips=50 bookings=110 ledger=102`; all `R1`–`R5` SQL reports match reference outputs (`R1` 10 routes, `R2` `AC Seater 67750` & `AC Sleeper 70000`, `R3` trips `13, 17, 20, 50`, `R4` 12 stale holds, `R5` `charge 90 / 195670` & `refund 12 / 12965`); `INNER JOIN` returns `46` trips while `COUNT(*)` on `LEFT JOIN` would return `1`.
 - **Part B (`W01`–`W28`, Tampered JWT, CORS):** All 28 walkthrough steps passed against live `uvicorn`; tampered JWT returned `401`; `notifications.log` recorded `booking 111:`; post-W28 ledger held `105` rows (`14` refunds); CORS preflight returned `200` for `http://localhost:5500` and `400 Disallowed CORS origin` for `http://evil.test`.
 - **Part C (`C1`–`C4`):** All unit & seed checks (`1500`, `[(6, 15), (15, 48), (18, 47), (20, 43)]`, `1225` vs `50`), `/routes/1/timetable`, `/ai/search` (including `502` cases), `cosine_similarity` unit tests, and `/advisories/search` rankings passed.
-- **Part D (`web/`):** Headless Chromium verified `F1` (`40 trips found` and `10` `.trip-card` elements); static DOM/CSS/JS checks and live API sequence backing `F2`–`F10` passed.
+- **Part D (`frontend/`):** Headless Chromium verified `F1` (`40 trips found` and `10` `.trip-card` elements); static DOM/CSS/JS checks and live API sequence backing `F2`–`F10` passed.
 
 ---
 

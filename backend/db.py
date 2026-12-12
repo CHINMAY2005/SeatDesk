@@ -1,9 +1,11 @@
 """Database engine, session factory, declarative base, and dependency helper."""
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
+load_dotenv(Path(__file__).resolve().parent / ".env")
 load_dotenv()
 
 

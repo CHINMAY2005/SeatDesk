@@ -1,6 +1,7 @@
 """Password hashing, JWT creation/verification, and role-based dependencies."""
 import os
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import bcrypt
 import jwt
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session
 from db import get_db
 from models import User
 
+load_dotenv(Path(__file__).resolve().parent / ".env")
 load_dotenv()
 
 bearer_scheme = HTTPBearer(auto_error=False)

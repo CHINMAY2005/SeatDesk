@@ -1,5 +1,6 @@
 """Trip request parser supporting deterministic mock mode and optional Gemini mode."""
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
 from pydantic import ValidationError
@@ -7,6 +8,7 @@ from pydantic import ValidationError
 from mock_llm import mock_parse_trip_request
 from schemas import TripQuery
 
+load_dotenv(Path(__file__).resolve().parent / ".env")
 load_dotenv()
 
 

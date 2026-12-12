@@ -109,16 +109,16 @@ Open `http://localhost:5500` in your browser (`CORS_ORIGIN` defaults to `http://
 
 ### Frontend Deployment on Vercel
 1. Linked `CHINMAY2005/SeatDesk` (`main` branch, **Root Directory** `frontend`) to Vercel project `seatdesk-frontend` (`sh build.sh`, Output Directory `.`).
-2. Once the Render backend URL is live, set Vercel's `API_BASE_URL` environment variable to `<your-render-backend-url>` and redeploy so `frontend/build.sh` embeds it into `js/config.js`.
+2. Configured `API_BASE_URL=https://seatdesk-ej3o.onrender.com` in Vercel environment variables so `frontend/build.sh` generates `js/config.js` pointing at the Render backend.
 
 ### Deployment URLs
 
 | Service | URL | Notes |
 | :--- | :--- | :--- |
 | **Frontend (Vercel)** | `https://seatdesk-frontend-sage.vercel.app` | Live on Vercel (`seatdesk-frontend`) |
+| **Backend (Render)** | `https://seatdesk-ej3o.onrender.com` | Live FastAPI service (`/`, `/health`) |
+| **API Docs (Swagger UI)** | `https://seatdesk-ej3o.onrender.com/docs` | Live OpenAPI interactive documentation |
 | **Database (Supabase)** | `https://zujnwpvuvtkdnkrehmdk.supabase.co` | Postgres project `SeatDesk` (`ap-south-1`), seeded & RLS enabled |
-| **Backend (Render)** | `<RENDER_BACKEND_URL>` *(pending Render creation)* | FastAPI server root & health check (`/`, `/health`) |
-| **API Docs (Swagger UI)** | `<RENDER_BACKEND_URL>/docs` *(local: `http://127.0.0.1:8000/docs`)* | OpenAPI interactive documentation |
 
 ---
 
@@ -176,12 +176,10 @@ All seeded accounts use the password **`SeatDesk@2026`**:
 ## 9. Post-Deployment Testing & Local Verification Log
 
 ### Post-Deployment Testing Checklist
-- [ ] Verify `<RENDER_BACKEND_URL>/health` returns `200 {"status": "ok"}` and `/docs` loads.
-- [ ] Open `https://seatdesk-frontend-sage.vercel.app` (after setting `API_BASE_URL` and redeploying) and verify `GET /trips` populates trip cards with zero CORS console errors.
-- [ ] Test invalid login (`diya@mail.test` / wrong password -> `Wrong email or password`) and valid login (`SeatDesk@2026` -> `Logged in as diya@mail.test` + JWT in `localStorage`).
-- [ ] Hold a seat on a trip (`POST /bookings` -> `201`), confirm `seats_left` decrements on reload, pay (`POST /bookings/{id}/pay`), and cancel (`POST /bookings/{id}/cancel`).
-- [ ] Sign in as `ops.manager@seatdesk.test` and verify `GET /operator/summary` reflects revenue and booking status counts accurately.
-- [ ] Test `/ai/search` (`Pune to Goa under 800`) and `/advisories/search?q=refund+for+cancelling+a+ticket`.
+- [x] Verified `https://seatdesk-ej3o.onrender.com/health` returns `200 {"status": "ok"}` and `/docs` returns `200`.
+- [x] Verified `https://seatdesk-frontend-sage.vercel.app/js/config.js` points to `https://seatdesk-ej3o.onrender.com`, CORS preflight allows `https://seatdesk-frontend-sage.vercel.app`, and headless Chromium renders `40 trips found` with 10 `.trip-card` elements from live Supabase data.
+- [x] Verified `POST /auth/login` (`diya@mail.test` / `SeatDesk@2026` -> `200` JWT), `GET /routes/1/timetable`, `POST /ai/search` (`Pune to Goa under 800`), and `GET /advisories/search?q=refund+for+cancelling+a+ticket` on Render.
+- [ ] Optional interactive UI pass in browser: sign in, hold a seat (`POST /bookings`), pay (`POST /bookings/{id}/pay`), cancel (`POST /bookings/{id}/cancel`), and check `/operator/summary` as `ops.manager@seatdesk.test`.
 
 ### Local Verification Summary (Observed)
 - **Part A (`backend/load_seed.py` & `backend/sql/reports.sql`):** Repeatable seed prints `loaded: users=20 routes=10 trips=50 bookings=110 ledger=102`; all `R1`–`R5` SQL reports match reference outputs (`R1` 10 routes, `R2` `AC Seater 67750` & `AC Sleeper 70000`, `R3` trips `13, 17, 20, 50`, `R4` 12 stale holds, `R5` `charge 90 / 195670` & `refund 12 / 12965`); `INNER JOIN` returns `46` trips while `COUNT(*)` on `LEFT JOIN` would return `1`.
@@ -196,4 +194,4 @@ All seeded accounts use the password **`SeatDesk@2026`**:
 - **Fixed Desk Clock:** Booking expiry, departure checks, and refund windows evaluate against `DESK_NOW` (`2026-12-01 09:00:00`) from `seed_data.py` rather than live wall-clock time so behavior remains deterministic.
 - **Simulated Payment Gateway:** `POST /bookings/{id}/pay` is a mock confirmation step without real payment processor integration.
 - **Offline Mock Assistant Default:** `LLM_MODE=mock` uses keyword/regex parsing (`mock_llm.py`) and hashed bag-of-words vectors unless switched to `LLM_MODE=gemini` with a `GEMINI_API_KEY`.
-- **Interactive Browser Steps (`F2`–`F10`):** Full interactive Chrome click/form verification (`F2`–`F10`) was not automated in this session because `chrome_devtools` MCP was not connected, and Render backend URL remains a placeholder until deployed.
+- **Interactive Browser Steps (`F2`–`F10`):** Full interactive Chrome click/form verification (`F2`–`F10`) was not automated in this session because `chrome_devtools` MCP was not connected.

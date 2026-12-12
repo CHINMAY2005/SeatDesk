@@ -174,7 +174,7 @@ All seeded accounts use the password **`SeatDesk@2026`**:
 
 ---
 
-## 10. Known Limitations
+## 9. Known Limitations
 
 - **Fixed Desk Clock:** Booking expiry, departure checks, and refund windows evaluate against `DESK_NOW` (`2026-12-01 09:00:00`) from `seed_data.py` rather than live wall-clock time so behavior remains deterministic.
 - **Simulated Payment Gateway:** `POST /bookings/{id}/pay` is a mock confirmation step without real payment processor integration.

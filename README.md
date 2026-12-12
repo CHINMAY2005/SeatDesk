@@ -95,30 +95,29 @@ Open `http://localhost:5500` in your browser (`CORS_ORIGIN` defaults to `http://
 ## 6. Deployment Guide & URLs
 
 ### Database (Supabase PostgreSQL)
-1. Create a Supabase project and copy the PostgreSQL connection string (`postgresql://postgres:<password>@db.<ref>.supabase.co:5432/postgres`).
-2. Inside `backend/`, run `python load_seed.py` once with `DATABASE_URL` set to the Supabase URL (automatically updates primary-key sequences via `setval` so new bookings start cleanly after `id=110`).
+1. Provisioned project **`SeatDesk`** (`zujnwpvuvtkdnkrehmdk`, `ap-south-1`, `https://zujnwpvuvtkdnkrehmdk.supabase.co`) with tables (`users`, `routes`, `trips`, `bookings`, `ledger`), foreign-key indexes, RLS enabled, deterministic seed data (`20 users`, `10 routes`, `50 trips`, `110 bookings`, `102 ledger`), and synchronized `id` sequences.
+2. In Supabase **Connect** (Session Pooler for IPv4 compatibility on Render), copy the PostgreSQL connection string (`postgresql://postgres.<ref>:<password>@aws-0-ap-south-1.pooler.supabase.com:5432/postgres`).
+3. If re-seeding from `backend/` locally, run `python load_seed.py` (which automatically updates primary-key sequences via `setval` so new bookings start cleanly after `id=110`).
 
 ### Backend Deployment on Render
 1. Connect your GitHub account to Render and create a **New Web Service** from `CHINMAY2005/SeatDesk`.
 2. Set **Root Directory** to `backend`.
 3. Set **Build Command** to: `pip install -r requirements.txt`
 4. Set **Start Command** to: `uvicorn main:app --host 0.0.0.0 --port $PORT`
-5. Add environment variables in Render: `DATABASE_URL`, `JWT_SECRET`, `JWT_ALGORITHM=HS256`, `JWT_EXPIRE_MINUTES=60`, `CORS_ORIGIN=<your-vercel-url>`, `LLM_MODE=mock`, and optionally `GEMINI_API_KEY`.
+5. Add environment variables in Render: `DATABASE_URL` (Supabase Session Pooler URI), `JWT_SECRET`, `JWT_ALGORITHM=HS256`, `JWT_EXPIRE_MINUTES=60`, `CORS_ORIGIN=https://seatdesk-frontend-sage.vercel.app,http://localhost:5500`, `LLM_MODE=mock`, and optionally `GEMINI_API_KEY`.
 6. Deploy and verify `GET /health` returns `{"status": "ok"}`.
 
 ### Frontend Deployment on Vercel
-1. Connect your GitHub account to Vercel and import `CHINMAY2005/SeatDesk`.
-2. Set **Root Directory** to `frontend`.
-3. Configure **Build Command**: `sh build.sh` and **Output Directory**: `.` (also defined in `frontend/vercel.json`).
-4. Add environment variable `API_BASE_URL=<your-render-backend-url>`.
-5. Deploy, then copy the deployed Vercel URL into `CORS_ORIGIN` on Render and redeploy the backend so CORS headers match.
+1. Linked `CHINMAY2005/SeatDesk` (`main` branch, **Root Directory** `frontend`) to Vercel project `seatdesk-frontend` (`sh build.sh`, Output Directory `.`).
+2. Once the Render backend URL is live, set Vercel's `API_BASE_URL` environment variable to `<your-render-backend-url>` and redeploy so `frontend/build.sh` embeds it into `js/config.js`.
 
 ### Deployment URLs
 
 | Service | URL | Notes |
 | :--- | :--- | :--- |
-| **Frontend (Vercel)** | `<VERCEL_FRONTEND_URL>` *(pending deployment)* | Configured via `frontend/vercel.json` + `frontend/build.sh` |
-| **Backend (Render)** | `<RENDER_BACKEND_URL>` *(pending deployment)* | FastAPI server root & health check (`/`, `/health`) |
+| **Frontend (Vercel)** | `https://seatdesk-frontend-sage.vercel.app` | Live on Vercel (`seatdesk-frontend`) |
+| **Database (Supabase)** | `https://zujnwpvuvtkdnkrehmdk.supabase.co` | Postgres project `SeatDesk` (`ap-south-1`), seeded & RLS enabled |
+| **Backend (Render)** | `<RENDER_BACKEND_URL>` *(pending Render creation)* | FastAPI server root & health check (`/`, `/health`) |
 | **API Docs (Swagger UI)** | `<RENDER_BACKEND_URL>/docs` *(local: `http://127.0.0.1:8000/docs`)* | OpenAPI interactive documentation |
 
 ---
@@ -178,7 +177,7 @@ All seeded accounts use the password **`SeatDesk@2026`**:
 
 ### Post-Deployment Testing Checklist
 - [ ] Verify `<RENDER_BACKEND_URL>/health` returns `200 {"status": "ok"}` and `/docs` loads.
-- [ ] Open `<VERCEL_FRONTEND_URL>` and verify `GET /trips` populates trip cards with zero CORS console errors.
+- [ ] Open `https://seatdesk-frontend-sage.vercel.app` (after setting `API_BASE_URL` and redeploying) and verify `GET /trips` populates trip cards with zero CORS console errors.
 - [ ] Test invalid login (`diya@mail.test` / wrong password -> `Wrong email or password`) and valid login (`SeatDesk@2026` -> `Logged in as diya@mail.test` + JWT in `localStorage`).
 - [ ] Hold a seat on a trip (`POST /bookings` -> `201`), confirm `seats_left` decrements on reload, pay (`POST /bookings/{id}/pay`), and cancel (`POST /bookings/{id}/cancel`).
 - [ ] Sign in as `ops.manager@seatdesk.test` and verify `GET /operator/summary` reflects revenue and booking status counts accurately.
@@ -197,4 +196,4 @@ All seeded accounts use the password **`SeatDesk@2026`**:
 - **Fixed Desk Clock:** Booking expiry, departure checks, and refund windows evaluate against `DESK_NOW` (`2026-12-01 09:00:00`) from `seed_data.py` rather than live wall-clock time so behavior remains deterministic.
 - **Simulated Payment Gateway:** `POST /bookings/{id}/pay` is a mock confirmation step without real payment processor integration.
 - **Offline Mock Assistant Default:** `LLM_MODE=mock` uses keyword/regex parsing (`mock_llm.py`) and hashed bag-of-words vectors unless switched to `LLM_MODE=gemini` with a `GEMINI_API_KEY`.
-- **Interactive Browser Steps (`F2`–`F10`):** Full interactive Chrome click/form verification (`F2`–`F10`) was not automated in this session because `chrome_devtools` MCP was not connected, and Render/Vercel URLs remain placeholders until deployed.
+- **Interactive Browser Steps (`F2`–`F10`):** Full interactive Chrome click/form verification (`F2`–`F10`) was not automated in this session because `chrome_devtools` MCP was not connected, and Render backend URL remains a placeholder until deployed.

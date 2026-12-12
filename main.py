@@ -10,6 +10,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 import seed_data
+from algo import merge_sorted
 from db import Base, engine, get_db
 from models import Booking, Ledger, Route, Trip, User
 from schemas import (
@@ -23,6 +24,7 @@ from schemas import (
     OperatorSummaryOut,
     RegisterRequest,
     ReleaseStaleHoldsOut,
+    TimetableItemOut,
     TokenResponse,
     TripOut,
     TripPageOut,
@@ -400,3 +402,33 @@ def release_stale_holds(
         booking.status = "cancelled"
     db.commit()
     return ReleaseStaleHoldsOut(released=len(released_ids), booking_ids=released_ids)
+
+
+@app.get("/routes/{route_id}/timetable", response_model=list[TimetableItemOut])
+def get_route_timetable(
+    route_id: int,
+    operator_a: str = Query(...),
+    operator_b: str = Query(...),
+    db: Session = Depends(get_db),
+):
+    route = db.get(Route, route_id)
+    if route is None:
+        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="Route not found")
+
+    trips = (
+        db.query(Trip)
+        .filter(Trip.route_id == route_id, Trip.departure_at >= DESK_NOW)
+        .order_by(Trip.departure_at.asc(), Trip.id.asc())
+        .all()
+    )
+    list_a = [
+        {"trip_id": t.id, "operator": t.operator, "departure_at": t.departure_at}
+        for t in trips
+        if t.operator == operator_a
+    ]
+    list_b = [
+        {"trip_id": t.id, "operator": t.operator, "departure_at": t.departure_at}
+        for t in trips
+        if t.operator == operator_b
+    ]
+    return merge_sorted(list_a, list_b, key=lambda item: item["departure_at"])

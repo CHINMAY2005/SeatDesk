@@ -52,11 +52,67 @@ body {
   color: #94a3b8;
 }
 
+.auth-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
 .login-form {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
+}
+
+.landing-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.landing-top h2 {
+  margin: 0 0 0.3rem;
+}
+
+.landing-subtitle {
+  margin: 0;
+  font-size: 0.94rem;
+  color: #475569;
+  max-width: 68ch;
+}
+
+.role-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.85rem;
+}
+
+.role-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 0.85rem 1rem;
+  background-color: #f8fafc;
+}
+
+.role-card h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.98rem;
+  color: #0f172a;
+}
+
+.role-card p {
+  margin: 0;
+  font-size: 0.87rem;
+  color: #475569;
+}
+
+#register-panel .search-form {
+  margin-top: 0.75rem;
 }
 
 .user-session {

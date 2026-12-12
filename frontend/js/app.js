@@ -1,8 +1,19 @@
 const TOKEN_KEY = "seatdesk_token";
 
+const authControlsEl = document.getElementById("auth-controls");
 const loginForm = document.getElementById("login-form");
 const emailInput = document.getElementById("email");
 const passwordInput = document.getElementById("password");
+const showRegisterBtn = document.getElementById("show-register-btn");
+const landingOverviewEl = document.getElementById("landing-overview");
+const landingRegisterBtn = document.getElementById("landing-register-btn");
+const registerPanelEl = document.getElementById("register-panel");
+const closeRegisterBtn = document.getElementById("close-register-btn");
+const registerForm = document.getElementById("register-form");
+const regNameInput = document.getElementById("reg-name");
+const regEmailInput = document.getElementById("reg-email");
+const regPasswordInput = document.getElementById("reg-password");
+const registerMessageEl = document.getElementById("register-message");
 const userSessionEl = document.getElementById("user-session");
 const userInfoEl = document.getElementById("user-info");
 const logoutBtn = document.getElementById("logout-btn");
@@ -286,13 +297,16 @@ function showLoggedOutState() {
   currentUser = null;
   userSessionEl.classList.add("hidden");
   userInfoEl.textContent = "";
-  loginForm.classList.remove("hidden");
+  authControlsEl.classList.remove("hidden");
+  landingOverviewEl.classList.remove("hidden");
   roleDashboardEl.classList.add("hidden");
   dashboardMessageEl.textContent = "";
 }
 
 function showLoggedInState(label) {
-  loginForm.classList.add("hidden");
+  authControlsEl.classList.add("hidden");
+  landingOverviewEl.classList.add("hidden");
+  registerPanelEl.classList.add("hidden");
   userInfoEl.textContent = label;
   userSessionEl.classList.remove("hidden");
 }
@@ -345,6 +359,59 @@ logoutBtn.addEventListener("click", () => {
   localStorage.removeItem(TOKEN_KEY);
   showLoggedOutState();
   messageEl.textContent = "Logged out";
+});
+
+function openRegisterPanel() {
+  registerMessageEl.textContent = "";
+  registerPanelEl.classList.remove("hidden");
+  regNameInput.focus();
+}
+
+showRegisterBtn.addEventListener("click", openRegisterPanel);
+landingRegisterBtn.addEventListener("click", openRegisterPanel);
+
+closeRegisterBtn.addEventListener("click", () => {
+  registerPanelEl.classList.add("hidden");
+  registerMessageEl.textContent = "";
+});
+
+registerForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const fullName = regNameInput.value.trim();
+  const email = regEmailInput.value.trim();
+  const password = regPasswordInput.value;
+
+  if (!fullName || !email) {
+    registerMessageEl.textContent = "Full name and email are required";
+    return;
+  }
+  if (password.length < 8) {
+    registerMessageEl.textContent = "Password must be at least 8 characters";
+    return;
+  }
+
+  registerUser(fullName, email, password)
+    .then(({ status, data }) => {
+      if (status === 201 && data.access_token) {
+        localStorage.setItem(TOKEN_KEY, data.access_token);
+        regNameInput.value = "";
+        regEmailInput.value = "";
+        regPasswordInput.value = "";
+        registerMessageEl.textContent = "";
+        registerPanelEl.classList.add("hidden");
+        messageEl.textContent = `Logged in as ${email}`;
+        syncAuthSession();
+      } else if (typeof data.detail === "string") {
+        registerMessageEl.textContent = data.detail;
+      } else if (Array.isArray(data.detail) && data.detail.length > 0) {
+        registerMessageEl.textContent = data.detail.map((err) => err.msg).join("; ");
+      } else {
+        registerMessageEl.textContent = "Could not create account";
+      }
+    })
+    .catch(() => {
+      registerMessageEl.textContent = "Could not reach SeatDesk";
+    });
 });
 
 tripListEl.addEventListener("click", (event) => {

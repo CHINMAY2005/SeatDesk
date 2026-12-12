@@ -13,13 +13,16 @@
       <span class="subtitle">Intercity Bus Corridor Desk</span>
     </div>
     <div class="auth-area">
-      <form id="login-form" class="login-form">
-        <label class="sr-only" for="email">Email</label>
-        <input id="email" name="email" type="text" placeholder="Email" autocomplete="username" required>
-        <label class="sr-only" for="password">Password</label>
-        <input id="password" name="password" type="password" placeholder="Password" autocomplete="current-password" required>
-        <button type="submit">Sign In</button>
-      </form>
+      <div id="auth-controls" class="auth-controls">
+        <form id="login-form" class="login-form">
+          <label class="sr-only" for="email">Email</label>
+          <input id="email" name="email" type="text" placeholder="Email" autocomplete="username" required>
+          <label class="sr-only" for="password">Password</label>
+          <input id="password" name="password" type="password" placeholder="Password" autocomplete="current-password" required>
+          <button type="submit">Sign In</button>
+        </form>
+        <button id="show-register-btn" type="button" class="btn-secondary">Create Account</button>
+      </div>
       <div id="user-session" class="user-session hidden">
         <span id="user-info" class="user-info"></span>
         <button id="logout-btn" type="button" class="logout-btn">Log Out</button>
@@ -28,6 +31,53 @@
   </header>
 
   <main class="container">
+    <section id="landing-overview" class="panel landing-overview" aria-label="Welcome to SeatDesk">
+      <div class="landing-top">
+        <div>
+          <h2>Universal Corridor Operations &amp; Booking Portal</h2>
+          <p class="landing-subtitle">One desk for intercity passengers, bus conductors, and corridor operators. Sign in with your role credentials or create a new passenger account.</p>
+        </div>
+        <button id="landing-register-btn" type="button">Create Passenger Account</button>
+      </div>
+      <div class="role-cards">
+        <article class="role-card">
+          <h3>Passengers</h3>
+          <p>Search routes, filter fares, hold seats, complete dummy payments, manage bookings, and cancel for time-tiered refunds.</p>
+        </article>
+        <article class="role-card">
+          <h3>Conductors</h3>
+          <p>Verify ticket IDs at boarding, advance trips from confirmed to boarded and completed, and view merged operator timetables.</p>
+        </article>
+        <article class="role-card">
+          <h3>Operators</h3>
+          <p>Track net corridor revenue and busiest routes, inspect all bookings by status, and release stale unpaid holds (&gt;15m).</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="register-panel" class="panel hidden" aria-labelledby="register-heading">
+      <div class="dashboard-header">
+        <h2 id="register-heading">Create Passenger Account</h2>
+        <button id="close-register-btn" type="button" class="btn-secondary">Close</button>
+      </div>
+      <form id="register-form" class="search-form">
+        <div class="field">
+          <label for="reg-name">Full Name</label>
+          <input id="reg-name" name="full_name" type="text" placeholder="e.g. Ananya Verma" required>
+        </div>
+        <div class="field">
+          <label for="reg-email">Email</label>
+          <input id="reg-email" name="email" type="text" placeholder="e.g. ananya@mail.test" required>
+        </div>
+        <div class="field">
+          <label for="reg-password">Password (min 8 chars)</label>
+          <input id="reg-password" name="password" type="password" placeholder="At least 8 characters" required>
+        </div>
+        <button type="submit" class="btn-success">Register &amp; Sign In</button>
+      </form>
+      <p id="register-message" class="dashboard-message" role="status"></p>
+    </section>
+
     <section id="role-dashboard" class="panel role-dashboard hidden" aria-label="Role Dashboard">
       <div class="dashboard-header">
         <h2 id="dashboard-title">Dashboard</h2>

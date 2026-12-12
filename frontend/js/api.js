@@ -30,6 +30,14 @@ function loginUser(email, password) {
   }).then((res) => res.json().then((data) => ({ status: res.status, data })));
 }
 
+function registerUser(fullName, email, password) {
+  return fetch(`${API_BASE}/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ full_name: fullName, email, password }),
+  }).then((res) => res.json().then((data) => ({ status: res.status, data })));
+}
+
 function fetchMe(token) {
   return fetch(`${API_BASE}/auth/me`, {
     headers: { Authorization: `Bearer ${token}` },

@@ -12,13 +12,19 @@
       <h1>SeatDesk</h1>
       <span class="subtitle">Intercity Bus Corridor Desk</span>
     </div>
-    <form id="login-form" class="login-form">
-      <label class="sr-only" for="email">Email</label>
-      <input id="email" name="email" type="text" placeholder="Email" autocomplete="username" required>
-      <label class="sr-only" for="password">Password</label>
-      <input id="password" name="password" type="password" placeholder="Password" autocomplete="current-password" required>
-      <button type="submit">Sign In</button>
-    </form>
+    <div class="auth-area">
+      <form id="login-form" class="login-form">
+        <label class="sr-only" for="email">Email</label>
+        <input id="email" name="email" type="text" placeholder="Email" autocomplete="username" required>
+        <label class="sr-only" for="password">Password</label>
+        <input id="password" name="password" type="password" placeholder="Password" autocomplete="current-password" required>
+        <button type="submit">Sign In</button>
+      </form>
+      <div id="user-session" class="user-session hidden">
+        <span id="user-info" class="user-info"></span>
+        <button id="logout-btn" type="button" class="logout-btn">Log Out</button>
+      </div>
+    </div>
   </header>
 
   <main class="container">

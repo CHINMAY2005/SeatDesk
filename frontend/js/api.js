@@ -30,6 +30,12 @@ function loginUser(email, password) {
   }).then((res) => res.json().then((data) => ({ status: res.status, data })));
 }
 
+function fetchMe(token) {
+  return fetch(`${API_BASE}/auth/me`, {
+    headers: { Authorization: `Bearer ${token}` },
+  }).then((res) => res.json().then((data) => ({ status: res.status, data })));
+}
+
 function createBooking(tripId, seats, token) {
   return fetch(`${API_BASE}/bookings`, {
     method: "POST",

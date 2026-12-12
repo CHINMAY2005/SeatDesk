@@ -3,6 +3,9 @@ const TOKEN_KEY = "seatdesk_token";
 const loginForm = document.getElementById("login-form");
 const emailInput = document.getElementById("email");
 const passwordInput = document.getElementById("password");
+const userSessionEl = document.getElementById("user-session");
+const userInfoEl = document.getElementById("user-info");
+const logoutBtn = document.getElementById("logout-btn");
 
 const searchForm = document.getElementById("search-form");
 const originInput = document.getElementById("origin");
@@ -100,6 +103,39 @@ searchForm.addEventListener("submit", (event) => {
   loadTrips(true);
 });
 
+function showLoggedOutState() {
+  userSessionEl.classList.add("hidden");
+  userInfoEl.textContent = "";
+  loginForm.classList.remove("hidden");
+}
+
+function showLoggedInState(label) {
+  loginForm.classList.add("hidden");
+  userInfoEl.textContent = label;
+  userSessionEl.classList.remove("hidden");
+}
+
+function syncAuthSession() {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) {
+    showLoggedOutState();
+    return;
+  }
+
+  fetchMe(token)
+    .then(({ status, data }) => {
+      if (status === 200 && data && data.email) {
+        showLoggedInState(`${data.full_name} (${data.role}) · ${data.email}`);
+      } else {
+        localStorage.removeItem(TOKEN_KEY);
+        showLoggedOutState();
+      }
+    })
+    .catch(() => {
+      showLoggedInState("Signed in");
+    });
+}
+
 loginForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const email = emailInput.value.trim();
@@ -109,7 +145,9 @@ loginForm.addEventListener("submit", (event) => {
     .then(({ status, data }) => {
       if (status === 200 && data.access_token) {
         localStorage.setItem(TOKEN_KEY, data.access_token);
+        passwordInput.value = "";
         messageEl.textContent = `Logged in as ${email}`;
+        syncAuthSession();
       } else if (typeof data.detail === "string") {
         messageEl.textContent = data.detail;
       }
@@ -117,6 +155,12 @@ loginForm.addEventListener("submit", (event) => {
     .catch(() => {
       messageEl.textContent = "Could not reach SeatDesk";
     });
+});
+
+logoutBtn.addEventListener("click", () => {
+  localStorage.removeItem(TOKEN_KEY);
+  showLoggedOutState();
+  messageEl.textContent = "Logged out";
 });
 
 tripListEl.addEventListener("click", (event) => {
@@ -202,5 +246,6 @@ advisoryForm.addEventListener("submit", (event) => {
 });
 
 document.addEventListener("DOMContentLoaded", () => {
+  syncAuthSession();
   loadTrips(true);
 });

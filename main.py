@@ -9,11 +9,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
+import advisories
 import seed_data
-from algo import merge_sorted
+from algo import cosine_similarity, merge_sorted
 from db import Base, engine, get_db
+from llm_client import LLMResponseError, extract_trip_query
+from mock_llm import mock_embed
 from models import Booking, Ledger, Route, Trip, User
 from schemas import (
+    AdvisoryMatchOut,
+    AISearchRequest,
+    AISearchResponse,
     BookingCreate,
     BookingOut,
     BookingPageOut,
@@ -42,6 +48,10 @@ FMT = "%Y-%m-%d %H:%M:%S"
 DESK_NOW = seed_data.DESK_NOW
 ACTIVE_BOOKING_STATUSES = ("held", "confirmed", "boarded", "completed")
 ALLOWED_STATUS_MOVES = {"confirmed": "boarded", "boarded": "completed"}
+_ADVISORY_VECTORS = [
+    (adv, mock_embed(adv["title"] + " " + adv["text"]))
+    for adv in advisories.ADVISORIES
+]
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("seatdesk")
@@ -432,3 +442,40 @@ def get_route_timetable(
         if t.operator == operator_b
     ]
     return merge_sorted(list_a, list_b, key=lambda item: item["departure_at"])
+
+
+@app.post("/ai/search", response_model=AISearchResponse)
+def ai_trip_search(body: AISearchRequest, db: Session = Depends(get_db)):
+    try:
+        parsed = extract_trip_query(body.query)
+    except LLMResponseError as exc:
+        raise HTTPException(status_code=http_status.HTTP_502_BAD_GATEWAY, detail=str(exc))
+
+    query = _build_trips_query(
+        db,
+        origin=parsed.origin,
+        destination=parsed.destination,
+        bus_type=parsed.bus_type,
+        max_fare=parsed.max_fare_inr,
+    )
+    total = query.count()
+    trips = query.limit(5).all()
+    return AISearchResponse(parsed=parsed, total=total, trips=_serialize_trips(db, trips))
+
+
+@app.get("/advisories/search", response_model=list[AdvisoryMatchOut])
+def search_advisories(
+    q: str = Query(..., min_length=3),
+    top_k: int = Query(default=3, ge=1, le=8),
+):
+    q_vec = mock_embed(q)
+    scored = [
+        {
+            "id": adv["id"],
+            "title": adv["title"],
+            "score": round(cosine_similarity(q_vec, doc_vec), 4),
+        }
+        for adv, doc_vec in _ADVISORY_VECTORS
+    ]
+    scored.sort(key=lambda item: (-item["score"], item["id"]))
+    return scored[:top_k]

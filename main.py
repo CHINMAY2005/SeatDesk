@@ -3,7 +3,8 @@ import logging
 import time
 from datetime import datetime, timedelta
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
+from fastapi import status as http_status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
@@ -38,6 +39,7 @@ from security import (
 FMT = "%Y-%m-%d %H:%M:%S"
 DESK_NOW = seed_data.DESK_NOW
 ACTIVE_BOOKING_STATUSES = ("held", "confirmed", "boarded", "completed")
+ALLOWED_STATUS_MOVES = {"confirmed": "boarded", "boarded": "completed"}
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("seatdesk")
@@ -50,6 +52,21 @@ def hours_until(departure_at: str, now: str) -> float:
 
 def _stale_hold_cutoff() -> str:
     return (datetime.strptime(DESK_NOW, FMT) - timedelta(minutes=15)).strftime(FMT)
+
+
+def _append_booking_notification(
+    booking_id: int,
+    trip_id: int,
+    passenger_id: int,
+    seats: int,
+    amount_inr: int,
+) -> None:
+    line = (
+        f"booking {booking_id}: trip={trip_id} passenger={passenger_id} "
+        f"seats={seats} amount_inr={amount_inr} status=held\n"
+    )
+    with open("notifications.log", "a", encoding="utf-8") as fh:
+        fh.write(line)
 
 
 Base.metadata.create_all(bind=engine)
@@ -130,16 +147,25 @@ def _serialize_trips(db: Session, trips: list[Trip]) -> list[TripOut]:
     return [_trip_to_out(t, booked_map.get(t.id, 0)) for t in trips]
 
 
+def _get_owned_booking(db: Session, booking_id: int, current_user: User) -> Booking:
+    booking = db.query(Booking).options(joinedload(Booking.trip)).filter(Booking.id == booking_id).first()
+    if booking is None:
+        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="Booking not found")
+    if booking.passenger_id != current_user.id:
+        raise HTTPException(status_code=http_status.HTTP_403_FORBIDDEN, detail="Not your booking")
+    return booking
+
+
 @app.get("/health", response_model=HealthOut)
 def health_check():
     return HealthOut(status="ok")
 
 
-@app.post("/auth/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+@app.post("/auth/register", response_model=TokenResponse, status_code=http_status.HTTP_201_CREATED)
 def register(body: RegisterRequest, db: Session = Depends(get_db)):
     existing = db.query(User).filter(User.email == body.email).first()
     if existing is not None:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered")
+        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail="Email already registered")
 
     user = User(
         email=body.email,
@@ -157,7 +183,7 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
 def login(body: LoginRequest, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == body.email).first()
     if user is None or not verify_password(body.password, user.password_hash):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Wrong email or password")
+        raise HTTPException(status_code=http_status.HTTP_401_UNAUTHORIZED, detail="Wrong email or password")
     return TokenResponse(access_token=create_access_token(user.id, user.role))
 
 
@@ -186,6 +212,191 @@ def list_trips(
 def get_trip(trip_id: int, db: Session = Depends(get_db)):
     trip = db.query(Trip).options(joinedload(Trip.route)).filter(Trip.id == trip_id).first()
     if trip is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Trip not found")
+        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="Trip not found")
     booked = _booked_seats_by_trip(db, [trip.id]).get(trip.id, 0)
     return _trip_to_out(trip, booked)
+
+
+@app.post("/bookings", response_model=BookingOut, status_code=http_status.HTTP_201_CREATED)
+def create_booking(
+    body: BookingCreate,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(require_roles("passenger")),
+    db: Session = Depends(get_db),
+):
+    trip = db.get(Trip, body.trip_id)
+    if trip is None:
+        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="Trip not found")
+    if trip.departure_at < DESK_NOW:
+        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail="Trip has already departed")
+
+    booked = _booked_seats_by_trip(db, [trip.id]).get(trip.id, 0)
+    seats_left = trip.total_seats - booked
+    if body.seats > seats_left:
+        raise HTTPException(
+            status_code=http_status.HTTP_400_BAD_REQUEST,
+            detail=f"Not enough seats available: {seats_left} seats are left",
+        )
+
+    booking = Booking(
+        trip_id=trip.id,
+        passenger_id=current_user.id,
+        seats=body.seats,
+        amount_inr=body.seats * trip.fare_inr,
+        status="held",
+        created_at=DESK_NOW,
+    )
+    db.add(booking)
+    db.commit()
+    db.refresh(booking)
+
+    background_tasks.add_task(
+        _append_booking_notification,
+        booking.id,
+        booking.trip_id,
+        booking.passenger_id,
+        booking.seats,
+        booking.amount_inr,
+    )
+    return booking
+
+
+@app.get("/bookings", response_model=BookingPageOut)
+def list_bookings(
+    status: str | None = None,
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=10, ge=1, le=50),
+    current_user: User = Depends(require_roles("passenger", "operator")),
+    db: Session = Depends(get_db),
+):
+    query = db.query(Booking)
+    if current_user.role == "passenger":
+        query = query.filter(Booking.passenger_id == current_user.id)
+    if status:
+        query = query.filter(Booking.status == status)
+    query = query.order_by(Booking.id.asc())
+    total = query.count()
+    items = query.offset((page - 1) * limit).limit(limit).all()
+    return BookingPageOut(items=items, total=total, page=page, limit=limit)
+
+
+@app.post("/bookings/{booking_id}/pay", response_model=BookingOut)
+def pay_booking(
+    booking_id: int,
+    current_user: User = Depends(require_roles("passenger")),
+    db: Session = Depends(get_db),
+):
+    booking = _get_owned_booking(db, booking_id, current_user)
+    if booking.status != "held":
+        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail="Only held bookings can be paid")
+
+    booking.status = "confirmed"
+    db.add(Ledger(booking_id=booking.id, entry_type="charge", amount_inr=booking.amount_inr))
+    db.commit()
+    db.refresh(booking)
+    return booking
+
+
+@app.patch("/bookings/{booking_id}/status", response_model=BookingOut)
+def update_booking_status(
+    booking_id: int,
+    body: BookingStatusUpdate,
+    _current_user: User = Depends(require_roles("operator", "conductor")),
+    db: Session = Depends(get_db),
+):
+    booking = db.get(Booking, booking_id)
+    if booking is None:
+        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="Booking not found")
+    if ALLOWED_STATUS_MOVES.get(booking.status) != body.status:
+        raise HTTPException(
+            status_code=http_status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot move booking from {booking.status} to {body.status}",
+        )
+
+    booking.status = body.status
+    db.commit()
+    db.refresh(booking)
+    return booking
+
+
+@app.post("/bookings/{booking_id}/cancel", response_model=CancelBookingOut)
+def cancel_booking(
+    booking_id: int,
+    current_user: User = Depends(require_roles("passenger")),
+    db: Session = Depends(get_db),
+):
+    booking = _get_owned_booking(db, booking_id, current_user)
+    if booking.status not in ("held", "confirmed"):
+        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail="Booking cannot be cancelled")
+
+    refund_inr = 0
+    if booking.status == "confirmed":
+        hours = hours_until(booking.trip.departure_at, DESK_NOW)
+        pct = 90 if hours >= 24 else (50 if hours >= 12 else 0)
+        refund_inr = booking.amount_inr * pct // 100
+        if refund_inr > 0:
+            db.add(Ledger(booking_id=booking.id, entry_type="refund", amount_inr=refund_inr))
+
+    booking.status = "cancelled"
+    db.commit()
+    return CancelBookingOut(id=booking.id, status="cancelled", refund_inr=refund_inr)
+
+
+@app.get("/operator/summary", response_model=OperatorSummaryOut)
+def operator_summary(
+    _current_user: User = Depends(require_roles("operator")),
+    db: Session = Depends(get_db),
+):
+    charges = db.query(func.coalesce(func.sum(Ledger.amount_inr), 0)).filter(Ledger.entry_type == "charge").scalar()
+    refunds = db.query(func.coalesce(func.sum(Ledger.amount_inr), 0)).filter(Ledger.entry_type == "refund").scalar()
+
+    status_rows = db.query(Booking.status, func.count(Booking.id)).group_by(Booking.status).all()
+    bookings_by_status = {status_name: int(count) for status_name, count in status_rows if count > 0}
+
+    busiest_row = (
+        db.query(
+            Route.id,
+            Route.origin,
+            Route.destination,
+            func.coalesce(func.sum(Booking.seats), 0).label("total_seats"),
+        )
+        .join(Trip, Trip.route_id == Route.id)
+        .join(Booking, Booking.trip_id == Trip.id)
+        .filter(Booking.status != "cancelled")
+        .group_by(Route.id, Route.origin, Route.destination)
+        .order_by(func.sum(Booking.seats).desc(), Route.id.asc())
+        .first()
+    )
+
+    if busiest_row is not None:
+        busiest_route = f"{busiest_row.origin} to {busiest_row.destination}"
+        busiest_route_seats = int(busiest_row.total_seats)
+    else:
+        busiest_route = ""
+        busiest_route_seats = 0
+
+    return OperatorSummaryOut(
+        revenue_inr=int(charges) - int(refunds),
+        bookings_by_status=bookings_by_status,
+        busiest_route=busiest_route,
+        busiest_route_seats=busiest_route_seats,
+    )
+
+
+@app.post("/operator/release-stale-holds", response_model=ReleaseStaleHoldsOut)
+def release_stale_holds(
+    _current_user: User = Depends(require_roles("operator")),
+    db: Session = Depends(get_db),
+):
+    cutoff = _stale_hold_cutoff()
+    stale = (
+        db.query(Booking)
+        .filter(Booking.status == "held", Booking.created_at < cutoff)
+        .order_by(Booking.id.asc())
+        .all()
+    )
+    released_ids = [b.id for b in stale]
+    for booking in stale:
+        booking.status = "cancelled"
+    db.commit()
+    return ReleaseStaleHoldsOut(released=len(released_ids), booking_ids=released_ids)

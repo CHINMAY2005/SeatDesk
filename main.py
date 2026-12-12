@@ -1,5 +1,6 @@
 """FastAPI REST API for SeatDesk intercity bus seat booking."""
 import logging
+import os
 import time
 from datetime import datetime, timedelta
 
@@ -96,9 +97,15 @@ async def process_time_and_logging_middleware(request: Request, call_next):
     return response
 
 
+def _get_cors_origins() -> list[str]:
+    raw = os.getenv("CORS_ORIGIN") or "http://localhost:5500"
+    origins = [origin.strip().rstrip("/") for origin in raw.split(",") if origin.strip()]
+    return origins or ["http://localhost:5500"]
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5500"],
+    allow_origins=_get_cors_origins(),
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -166,6 +173,11 @@ def _get_owned_booking(db: Session, booking_id: int, current_user: User) -> Book
     if booking.passenger_id != current_user.id:
         raise HTTPException(status_code=http_status.HTTP_403_FORBIDDEN, detail="Not your booking")
     return booking
+
+
+@app.get("/", response_model=HealthOut)
+def root_health_check():
+    return HealthOut(status="ok")
 
 
 @app.get("/health", response_model=HealthOut)

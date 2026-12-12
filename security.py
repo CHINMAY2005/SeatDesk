@@ -14,7 +14,6 @@ from models import User
 
 load_dotenv()
 
-ALGORITHM = "HS256"
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
@@ -23,6 +22,10 @@ def _get_jwt_secret() -> str:
     if not secret:
         raise RuntimeError("JWT_SECRET environment variable is not set")
     return secret
+
+
+def _get_jwt_algorithm() -> str:
+    return os.getenv("JWT_ALGORITHM") or "HS256"
 
 
 def _get_expire_minutes() -> int:
@@ -56,7 +59,7 @@ def create_access_token(user_id: int, role: str) -> str:
         "role": role,
         "exp": expire,
     }
-    return jwt.encode(payload, _get_jwt_secret(), algorithm=ALGORITHM)
+    return jwt.encode(payload, _get_jwt_secret(), algorithm=_get_jwt_algorithm())
 
 
 def get_current_user(
@@ -73,7 +76,7 @@ def get_current_user(
         )
 
     try:
-        payload = jwt.decode(credentials.credentials, _get_jwt_secret(), algorithms=[ALGORITHM])
+        payload = jwt.decode(credentials.credentials, _get_jwt_secret(), algorithms=[_get_jwt_algorithm()])
         user_id = int(payload["sub"])
     except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
         raise HTTPException(

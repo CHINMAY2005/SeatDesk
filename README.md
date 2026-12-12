@@ -171,21 +171,6 @@ All seeded accounts use the password **`SeatDesk@2026`**:
 | `pairs_for_budget_nested(fares, budget)` | `O(n^2)` | `1225` comparisons | Nested `i < j` pair scan (`50 * 49 / 2`). |
 | `pairs_for_budget_hashed(fares, budget)` | `O(n)` pass | `50` lookups | Hash lookup of `budget - fare` in `O(1)` average time independent of list length. |
 
----
-
-## 9. Post-Deployment Testing & Local Verification Log
-
-### Post-Deployment Testing Checklist
-- [x] Verified `https://seatdesk-ej3o.onrender.com/health` returns `200 {"status": "ok"}` and `/docs` returns `200`.
-- [x] Verified `https://seatdesk-frontend-sage.vercel.app/js/config.js` points to `https://seatdesk-ej3o.onrender.com`, CORS preflight allows `https://seatdesk-frontend-sage.vercel.app`, and headless Chromium renders `40 trips found` with 10 `.trip-card` elements from live Supabase data.
-- [x] Verified `POST /auth/login` (`diya@mail.test` / `SeatDesk@2026` -> `200` JWT), `GET /routes/1/timetable`, `POST /ai/search` (`Pune to Goa under 800`), and `GET /advisories/search?q=refund+for+cancelling+a+ticket` on Render.
-- [ ] Optional interactive UI pass in browser: sign in, hold a seat (`POST /bookings`), pay (`POST /bookings/{id}/pay`), cancel (`POST /bookings/{id}/cancel`), and check `/operator/summary` as `ops.manager@seatdesk.test`.
-
-### Local Verification Summary (Observed)
-- **Part A (`backend/load_seed.py` & `backend/sql/reports.sql`):** Repeatable seed prints `loaded: users=20 routes=10 trips=50 bookings=110 ledger=102`; all `R1`–`R5` SQL reports match reference outputs (`R1` 10 routes, `R2` `AC Seater 67750` & `AC Sleeper 70000`, `R3` trips `13, 17, 20, 50`, `R4` 12 stale holds, `R5` `charge 90 / 195670` & `refund 12 / 12965`); `INNER JOIN` returns `46` trips while `COUNT(*)` on `LEFT JOIN` would return `1`.
-- **Part B (`W01`–`W28`, Tampered JWT, CORS):** All 28 walkthrough steps passed against live `uvicorn`; tampered JWT returned `401`; `notifications.log` recorded `booking 111:`; post-W28 ledger held `105` rows (`14` refunds); CORS preflight returned `200` for `http://localhost:5500` and `400 Disallowed CORS origin` for `http://evil.test`.
-- **Part C (`C1`–`C4`):** All unit & seed checks (`1500`, `[(6, 15), (15, 48), (18, 47), (20, 43)]`, `1225` vs `50`), `/routes/1/timetable`, `/ai/search` (including `502` cases), `cosine_similarity` unit tests, and `/advisories/search` rankings passed.
-- **Part D (`frontend/`):** Headless Chromium verified `F1` (`40 trips found` and `10` `.trip-card` elements); static DOM/CSS/JS checks and live API sequence backing `F2`–`F10` passed.
 
 ---
 

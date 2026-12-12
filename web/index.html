@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SeatDesk — Intercity Corridor Booking Desk</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="navbar">
+    <div class="brand">
+      <h1>SeatDesk</h1>
+      <span class="subtitle">Intercity Bus Corridor Desk</span>
+    </div>
+    <form id="login-form" class="login-form">
+      <label class="sr-only" for="email">Email</label>
+      <input id="email" name="email" type="text" placeholder="Email" autocomplete="username" required>
+      <label class="sr-only" for="password">Password</label>
+      <input id="password" name="password" type="password" placeholder="Password" autocomplete="current-password" required>
+      <button type="submit">Sign In</button>
+    </form>
+  </header>
+
+  <main class="container">
+    <section class="panel" aria-labelledby="search-heading">
+      <h2 id="search-heading">Find Trips</h2>
+      <form id="search-form" class="search-form">
+        <div class="field">
+          <label for="origin">Origin</label>
+          <input id="origin" name="origin" type="text" placeholder="e.g. Pune">
+        </div>
+        <div class="field">
+          <label for="destination">Destination</label>
+          <input id="destination" name="destination" type="text" placeholder="e.g. Goa">
+        </div>
+        <div class="field">
+          <label for="max-fare">Max Fare (INR)</label>
+          <input id="max-fare" name="max-fare" type="text" placeholder="e.g. 800">
+        </div>
+        <button type="submit">Search Trips</button>
+      </form>
+      <p id="message" class="message" role="status"></p>
+    </section>
+
+    <section aria-label="Available Trips">
+      <div id="trip-list" class="trip-list"></div>
+    </section>
+
+    <section class="assistant-grid" aria-label="SeatDesk Assistant">
+      <div class="panel">
+        <h2>Assistant Trip Search</h2>
+        <form id="ai-search-form" class="inline-form">
+          <label class="sr-only" for="ai-query">Natural language trip query</label>
+          <input id="ai-query" name="ai-query" type="text" placeholder="e.g. Pune to Goa under 800">
+          <button type="submit">Ask Assistant</button>
+        </form>
+        <p id="ai-message" class="assistant-message" role="status"></p>
+        <div id="ai-results" class="assistant-results"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Travel Policy Advisories</h2>
+        <form id="advisory-form" class="inline-form">
+          <label class="sr-only" for="advisory-query">Policy search query</label>
+          <input id="advisory-query" name="advisory-query" type="text" placeholder="e.g. refund for cancelling a ticket">
+          <button type="submit">Search Policy</button>
+        </form>
+        <p id="advisory-message" class="assistant-message" role="status"></p>
+        <div id="advisory-results" class="assistant-results"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
